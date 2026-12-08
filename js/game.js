@@ -40,8 +40,8 @@ const NAME_ENEMY  = '#ff6060';
    the player needs the information, not before. */
 const TUT = {
   start:       'Click a blue unit to select it.',
-  selected:    'Blue tiles = move range. Click one to move!',
-  moved:       'Choose ATTACK if an enemy is nearby, or WAIT.',
+  selected:    'Choose MOVE, ATTACK or SKILL.',
+  moved:       'After moving, choose ATTACK or SKILL.',
   atk_mode:    'Hover enemies to see the Combat Forecast!',
   first_kill:  'Sword beats Axe! Axe beats Lance! Lance beats Sword!',
   terrain:     'Forests: DEF+1 AVO+15. Stand on them for cover!',
@@ -627,7 +627,8 @@ class Game {
     }
     if (this._enemyAt(cx, cy)) return;
 
-    this._prevPos = { x: this.sel.x, y: this.sel.y };
+    if(this.sel.moved||this.sel.acted)return;
+    if(cx===this.sel.x&&cy===this.sel.y){this._showActionMenu();return;}
     this.sel.x = cx; this.sel.y = cy; this.sel.moved = true;
     SFX.move();
     /* auto-pickup dropped items */
@@ -641,18 +642,22 @@ class Game {
     const b = this._menuBounds;
     if (!b || px < b.x || px > b.x + b.w || py < b.y || py > b.y + b.h) return;
 
-    /* menu rows are laid out in the renderer's local (unscaled) units,
-       then stretched by the sidebar's current font/spacing scale — undo
-       that scale, using the row geometry the renderer actually drew with
-       (it varies: portrait's action menu is much bigger, see _menu()) */
-    const scale = this.ren._sideRect.scale;
-    const { rowOffset, itemH } = this.ren._menuGeom || { rowOffset: 20, itemH: 40 };
-    const idx = Math.floor((py - b.y - rowOffset * scale) / (itemH * scale));
+    const {cols,cellW,cellH,header}=this.ren._menuGeom;
+    const row=Math.floor((py-b.y-header)/cellH),col=Math.floor((px-b.x)/cellW);
+    if(row<0||col<0||col>=cols)return;
+    const idx=row*cols+col;
     if (idx < 0 || idx >= this.menuOpts.length) return;
     const opt = this.menuOpts[idx];
     if (!opt.on) return;
 
-    if (opt.action === 'attack') {
+    if(opt.action==='move'){
+      this.moveRange=reachable(this.sel,this.map,[...this.players,...this.enemies]);
+      this.atkRange=null;this.preview=null;this.state=S_UNIT_SEL;SFX.menuSelect();
+    } else if(opt.action==='skill'){
+      this.state=S_ATK_SELECT;this._skillMode=true;
+      this._healMode=false;this._stealMode=false;
+      this.atkRange=this._atkTiles(this.sel);this.moveRange=null;this.preview=null;SFX.menuSelect();
+    } else if (opt.action === 'attack') {
       SFX.menuSelect();
       this.state = S_ATK_SELECT;
       this._healMode = false;
@@ -698,17 +703,20 @@ class Game {
       this.sel.acted = true;
       this._deselect();
       this._checkEnd();
-    } else if (opt.action === 'back') {
-      SFX.menuBack();
-      this.sel.x = this._prevPos.x;
-      this.sel.y = this._prevPos.y;
-      this.sel.moved = false;
-      this._select(this.sel);
-    }
+    } else if(opt.action==='back'){SFX.menuBack();this._deselect();}
   }
 
   /* ── attack / heal / steal target ── */
   _clickAtkSelect(cx, cy) {
+    if(this._skillMode){
+      const target=this._enemyAt(cx,cy);
+      if(!target||!inRange(this.sel,cx,cy)){this._showActionMenu();return;}
+      const unit=this.sel,f=forecast(unit,target,this.map.at(target.x,target.y));
+      this._addLog(unit.name+' uses Power Pounce!','#d9a5ff');
+      this._doCombat(unit,target);
+      this._combatLog=[{src:unit,tgt:target,dmg:Math.max(1,f.dmg+4),hit:true,crit:false}];
+      this._skillMode=false;this.preview=null;return;
+    }
     if (this._healMode) {
       const tgt = this._playerAt(cx, cy);
       if (!tgt || tgt === this.sel || tgt.hp >= tgt.maxHp || !inRange(this.sel, cx, cy)) {
@@ -856,20 +864,8 @@ class Game {
     if (this.state === S_ATK_SELECT) {
       /* back to action menu */
       this._showActionMenu();
-    } else if (this.state === S_ACTION_MENU) {
-      /* undo move, back to unit selected */
-      if (this.sel && this._prevPos) {
-        this.sel.x = this._prevPos.x;
-        this.sel.y = this._prevPos.y;
-        this.sel.moved = false;
-        this._select(this.sel);
-      } else {
-        this._deselect();
-      }
-    } else if (this.state === S_UNIT_SEL) {
-      /* deselect unit */
-      this._deselect();
-    }
+    } else if(this.state===S_ACTION_MENU){this._deselect();}
+    else if(this.state===S_UNIT_SEL){if(this.sel&&this.sel.isPlayer)this._showActionMenu();else this._deselect();}
   }
 
   /* ── mouse wheel — scroll the play log ── */
@@ -1255,15 +1251,8 @@ class Game {
 
   /* ═══════════ HELPERS ═══════════ */
   _select(u) {
-    this._inspecting = false;
-    this.sel = u;
-    this.moveRange = reachable(u, this.map, [...this.players, ...this.enemies]);
-    this.atkRange = null;
-    this.preview = null;
-    this.state = S_UNIT_SEL;
-    this._tutShow('selected');
-    /* tutorial: ranged unit tip */
-    if (this.tut && (u.key === 'ARCHER' || u.key === 'MAGE')) this._tutShow('ranged');
+    this._inspecting=false;this.sel=u;this.moveRange=null;this.atkRange=null;this.preview=null;
+    this._showActionMenu();this._tutShow('selected');
   }
 
   _inspectEnemy(e) {
@@ -1291,45 +1280,29 @@ class Game {
 
   _deselect() {
     this._inspecting = false;
+    this._skillMode=false;this._healMode=false;this._stealMode=false;
     this.sel = null; this.moveRange = null; this.atkRange = null; this.preview = null;
     if (this.state !== S_WIN && this.state !== S_LOSE && this.state !== S_ENEMY_TURN && this.state !== S_COMBAT_ANIM &&
         this.state !== S_TRANS_OUT && this.state !== S_TRANS_IN)
       this.state = S_IDLE;
   }
 
-  _showActionMenu() {
-    const u = this.sel;
-    this.menuPos = { x: u.x, y: u.y };
-    const opts = [];
-
-    if (u.weapon.heal) {
-      const healTargets = this.players.filter(p => p.alive && p !== u && p.hp < p.maxHp && inRange(u, p.x, p.y));
-      opts.push({ label: 'HEAL', action: 'heal', on: healTargets.length > 0 });
-    } else {
-      const targets = this.enemies.filter(e => e.alive && inRange(u, e.x, e.y));
-      opts.push({ label: 'ATTACK', action: 'attack', on: targets.length > 0 });
+  _showActionMenu(){
+    const u=this.sel;
+    if(!u||u.acted){this._deselect();return;}
+    this._skillMode=false;this._healMode=false;this._stealMode=false;this._itemMenu=null;
+    this.menuPos={x:u.x,y:u.y};this.moveRange=null;this.atkRange=null;this.preview=null;
+    const opts=[{label:'MOVE',action:'move',on:!u.moved}];
+    const targets=this.enemies.filter(e=>e.alive&&inRange(u,e.x,e.y));
+    if(u.weapon.heal){
+      const healing=this.players.some(p=>p.alive&&p!==u&&p.hp<p.maxHp&&inRange(u,p.x,p.y));
+      opts.push({label:'HEAL',action:'heal',on:healing},{label:'SKILL',action:'heal',on:healing});
+    }else{
+      opts.push({label:'ATTACK',action:'attack',on:targets.length>0},{label:'SKILL',action:'skill',on:targets.length>0});
     }
-
-    /* STEAL — Thief-only, targets adjacent enemies with items */
-    if (u.canSteal) {
-      const stealTargets = this.enemies.filter(e => e.alive && e.inventory.length > 0 && inRange(u, e.x, e.y));
-      opts.push({ label: 'STEAL', action: 'steal', on: stealTargets.length > 0 });
-    }
-
-    /* ITEM — use a consumable from inventory */
-    const hasUsable = u.inventory.some(it => it.type === 'consumable');
-    opts.push({ label: 'ITEM', action: 'item', on: hasUsable });
-
-    opts.push({ label: 'WAIT', action: 'wait', on: true });
-    opts.push({ label: 'BACK', action: 'back', on: true });
-
-    this.menuOpts = opts;
-    this.menuIdx = 0;
-    this.state = S_ACTION_MENU;
-    this.atkRange = this._atkTiles(u);
-    SFX.menuOpen();
-    /* tutorial: mention items on first action menu */
-    if (hasUsable) this._tutShow('items');
+    if(u.canSteal)opts.push({label:'STEAL',action:'steal',on:targets.some(e=>e.inventory.length>0)});
+    opts.push({label:'ITEM',action:'item',on:u.inventory.some(it=>it.type==='consumable')},{label:'WAIT',action:'wait',on:true},{label:'BACK',action:'back',on:true});
+    this.menuOpts=opts;this.menuIdx=0;this.state=S_ACTION_MENU;SFX.menuOpen();
   }
 
   _atkTiles(u) {
@@ -1344,6 +1317,7 @@ class Game {
   }
 
   _updatePreview(cx, cy) {
+    if(this._skillMode){this.preview=null;return;}
     if (this._healMode) {
       const tgt = this._playerAt(cx, cy);
       if (tgt && tgt !== this.sel && tgt.hp < tgt.maxHp && inRange(this.sel, cx, cy)) {

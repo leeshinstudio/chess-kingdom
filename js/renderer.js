@@ -106,21 +106,7 @@ export class Renderer {
 
   /* The View3D to draw this frame, or null to fall back to the flat map.
      Starts loading three.js the first time 3D is wanted. */
-  _active3d(gameplay) {
-    if (!gameplay || !this.mode3d) return null;
-    if (this._v3state === 'idle') {
-      this._v3state = 'loading';
-      loadThree().then(T => {
-        this.view3d = new View3D(T, this.cv);
-        this._v3state = 'ready';
-      }).catch(err => {
-        console.warn('3D view unavailable:', err);
-        this._v3state = 'failed';
-        this.mode3d = false;
-      });
-    }
-    return this._v3state === 'ready' ? this.view3d : null;
-  }
+  _active3d(gameplay) {return null;}
 
   tick() { this.t++; }
   get endTurnBtn() { return this._btn; }
@@ -257,7 +243,7 @@ export class Renderer {
     }
     this._sidebar(g);
     if (g.state === S_ACTION_MENU) this._menu(g);
-    if (g.state === S_ATK_SELECT) this._atkPrompt();
+    if (g.state === S_ATK_SELECT) this._atkPrompt(g);
     if (g._atkConfirm) this._atkConfirmOverlay(g);
     if (g.state === S_COMBAT_ANIM && g._enemyCombatPending) this._enemyAtkBanner();
     this._tutBanner(g);
@@ -324,7 +310,7 @@ export class Renderer {
 
   /* keep the HTML view bar above the playfield in step with the game */
   _syncViewBar(gameplay) {
-    if (this.bar) this.bar.update({ visible: gameplay, mode3d: this.mode3d, tools: !!this._v3 });
+    if (this.bar) this.bar.update({visible:false,mode3d:false,tools:false});
   }
 
   /* ── coloured text runs [{t, c?}] — unit names carry their own colour, the
@@ -552,213 +538,21 @@ export class Renderer {
      tip, a damage number, recoil, a white hit-flash and a little screen
      shake. Everything is drawn in "art pixels" (P screen px each) relative
      to the fighter's feet. */
-  _titleBattle(c, mx, my) {
-    const P = 3;
-    const CYCLE = 300;
-    const ph = this.t % CYCLE;
-    const ease = k => k * k * (3 - 2 * k);
-    const lerp = (a, b, k) => a + (b - a) * k;
-
-    /* a blow starts at frame s and lands HIT frames later */
-    const LORD_ATK = 30, BRIG_ATK = 130, CLASH_ATK = 210, HIT = 34;
-    const BLOW  = { reach: 22, strike: 0.15, follow: 0.45 };   // aimed at the chest
-    const CLASH = { reach: 15, strike: -0.25, follow: -0.05 }; // weapons meet high, in the middle
-    const REST = -1.2, WIND = -2.6;                            // weapon-arm angle: 0 = forward, negative = up/back
-
-    const pose = (s, b) => {
-      const u = ph - s;
-      if (u < 0 || u >= 80) return { theta: REST, lunge: 0 };
-      if (u < 25) { const k = ease(u / 25);           return { theta: lerp(REST, WIND, k),         lunge: lerp(0, -4, k) }; }
-      if (u < HIT) { const k = (u - 25) / (HIT - 25); return { theta: lerp(WIND, b.strike, k * k), lunge: lerp(-4, b.reach, ease(k)) }; }
-      if (u < 50) { const k = (u - HIT) / 16;         return { theta: lerp(b.strike, b.follow, k), lunge: b.reach }; }
-      const k = ease((u - 50) / 30);                  return { theta: lerp(b.follow, REST, k),     lunge: lerp(b.reach, 0, k) };
-    };
-    const lordPose = ph >= CLASH_ATK ? pose(CLASH_ATK, CLASH) : pose(LORD_ATK, BLOW);
-    const brigPose = ph >= CLASH_ATK ? pose(CLASH_ATK, CLASH) : pose(BRIG_ATK, BLOW);
-
-    /* how a fighter reacts to being hit at frame `at` */
-    const react = at => {
-      const dt = ph - at;
-      if (dt < 0 || dt > 40) return { push: 0, flash: false, shake: 0 };
-      return {
-        push: 16 * Math.exp(-dt / 9),
-        flash: dt < 8 && (dt < 4 || dt % 2 === 0),
-        shake: dt < 12 ? Math.sin(dt * 2.2) * 3 * (1 - dt / 12) : 0,
-      };
-    };
-    const onBrig = react(LORD_ATK + HIT);    // Lord's blow lands on the Brigand
-    const onLord = react(BRIG_ATK + HIT);    // Brigand's blow lands on the Lord
-    const clash  = react(CLASH_ATK + HIT);   // both recoil from the clash
-    const lordPush = onLord.push + clash.push, brigPush = onBrig.push + clash.push;
-    const lordFlash = onLord.flash || clash.flash, brigFlash = onBrig.flash || clash.flash;
-    const shakeX = onBrig.shake + onLord.shake + clash.shake * 1.6;
-    const shakeY = Math.abs(clash.shake) * 0.5;
-
-    const feetY = my + 42;
-    const lordX = mx - 58 + lordPose.lunge - lordPush;
-    const brigX = mx + 58 - brigPose.lunge + brigPush;
-    const sway  = th => (th === REST ? Math.sin(this.t * 0.09) * 0.08 : 0);
-    const lb = Math.round(Math.sin(this.t * 0.12));
-    const bb = Math.round(Math.sin(this.t * 0.12 + 1.5));
-    const flutter = Math.round(Math.sin(this.t * 0.15));
-
+  _titleBattle(c,mx,my){
     c.save();
-    c.translate(Math.round(shakeX), Math.round(shakeY));
-
-    /* ground / terrain */
-    c.fillStyle = '#2d5a27';
-    c.fillRect(mx - 160, my + 40, 320, 60);
-    c.fillStyle = '#5a8a20';
-    c.fillRect(mx - 160, my + 30, 320, 14);
-    c.fillStyle = '#3a6a18';
-    for (const gx of [-140, -100, -20, 26, 100, 138]) {
-      c.fillRect(mx + gx, my + 32, 9, 3);
-      c.fillRect(mx + gx + 12, my + 30, 6, 3);
-    }
-
-    /* shadows */
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    c.fillRect(lordX - 24, feetY + 1, 48, 5);
-    c.fillRect(brigX - 27, feetY + 1, 54, 5);
-
-    /* dust kicked up as each fighter lunges */
-    const dust = (x, dir, s) => {
-      const u = ph - (s + 25);
-      if (u < 0 || u > 22) return;
-      c.fillStyle = `rgba(190,170,120,${1 - u / 22})`;
-      for (let i = 0; i < 3; i++) {
-        c.fillRect(Math.round(x - dir * (6 + i * 7 + u * 0.8)), Math.round(feetY - 2 - i * 2 - u * 0.4), 5 - i, 5 - i);
-      }
-    };
-    dust(lordX, 1, LORD_ATK);  dust(brigX, -1, BRIG_ATK);
-    dust(lordX, 1, CLASH_ATK); dust(brigX, -1, CLASH_ATK);
-
-    /* fighters are drawn facing right with (0,0) at their feet; R() takes art pixels */
-    let flashing = false;
-    const R = (x, y, w, h, col) => {
-      c.fillStyle = flashing ? '#ffffff' : col;
-      c.fillRect(x * P, y * P, w * P, h * P);
-    };
-
-    /* ── Blue Lord ── */
-    c.save();
-    c.translate(Math.round(lordX), feetY);
-    flashing = lordFlash;
-    /* cape */
-    R(-8, -22 + lb, 3, 14, '#1040a0'); R(-9 + flutter, -16 + lb, 2, 10, '#0c3080');
-    /* legs and boots */
-    R(-5, -10, 3, 8, '#1a3080'); R(-6, -2, 4, 2, '#4a3020');
-    R(0, -10, 3, 8, '#1a3080');  R(0, -2, 5, 2, '#4a3020');
-    /* torso, belt, chest highlight */
-    R(-5, -22 + lb, 9, 12, '#2860f0'); R(-3, -20 + lb, 2, 4, '#5090ff');
-    R(-5, -11 + lb, 9, 1, '#c0a000');
-    /* shield */
-    R(-4, -19 + lb, 5, 8, '#3070d0');
-    R(-4, -19 + lb, 5, 1, '#c0a000'); R(-4, -12 + lb, 5, 1, '#c0a000');
-    R(-4, -19 + lb, 1, 8, '#c0a000'); R(0, -19 + lb, 1, 8, '#c0a000');
-    R(-2, -16 + lb, 1, 2, '#c0a000');
-    /* head, helmet, plume */
-    R(-2, -29 + lb, 6, 6, '#f0c890');
-    R(-3, -32 + lb, 8, 5, '#c0a000'); R(-1, -34 + lb, 4, 2, '#c0a000');
-    R(1, -27 + lb, 3, 1, '#a08000'); R(2, -26 + lb, 1, 1, '#202020');
-    R(-6 + flutter, -33 + lb, 3, 2, '#e02020'); R(-8 + flutter, -31 + lb, 3, 2, '#e02020');
-    /* sword arm — swings about the shoulder */
-    c.save();
-    c.translate(3 * P, (-19 + lb) * P);
-    c.rotate(lordPose.theta + sway(lordPose.theta));
-    R(0, -1, 5, 3, '#f0c890');
-    R(5, -3, 2, 7, '#c0a000');
-    R(7, -1, 15, 2, '#d0d0e0'); R(9, -1, 10, 1, '#ffffff'); R(22, 0, 1, 1, '#d0d0e0');
-    c.restore();
-    c.restore();
-
-    /* ── Red Brigand (mirrored to face left) ── */
-    c.save();
-    c.translate(Math.round(brigX), feetY);
-    c.scale(-1, 1);
-    flashing = brigFlash;
-    /* legs and boots */
-    R(-5, -11, 4, 9, '#604020'); R(-6, -2, 5, 2, '#3a2a1a');
-    R(0, -11, 4, 9, '#604020');  R(0, -2, 6, 2, '#3a2a1a');
-    /* torso, vest, belt */
-    R(-7, -25 + bb, 13, 15, '#904020'); R(-5, -23 + bb, 3, 5, '#a85028');
-    R(-7, -13 + bb, 13, 2, '#604020'); R(-1, -13 + bb, 3, 2, '#c0a000');
-    /* head, bandana, scowl */
-    R(-3, -33 + bb, 8, 8, '#d0a870');
-    R(0, -26 + bb, 5, 2, '#4a2a18');
-    R(-4, -31 + bb, 10, 3, '#c02020');
-    R(-8 + flutter, -30 + bb, 4, 2, '#c02020'); R(-10 + flutter, -28 + bb, 3, 2, '#c02020');
-    R(1, -30 + bb, 4, 1, '#3a1a10'); R(2, -29 + bb, 2, 1, '#202020');
-    /* shoulder pad and off-hand fist */
-    R(3, -25 + bb, 4, 3, '#606070'); R(4, -17 + bb, 3, 3, '#d0a870');
-    /* axe arm — swings about the shoulder */
-    c.save();
-    c.translate(4 * P, (-21 + bb) * P);
-    c.rotate(brigPose.theta + sway(brigPose.theta));
-    R(0, -1, 6, 3, '#d0a870');
-    R(3, -1, 19, 2, '#6a4a2a');
-    R(17, -4, 2, 7, '#808090'); R(18, -6, 5, 11, '#808090');
-    R(22, -6, 1, 11, '#c0c0d0'); R(19, -5, 2, 2, '#e0e0f0');
-    c.restore();
-    c.restore();
-    flashing = false;
-
-    /* impact effects: a burst of sparks at the weapon tip, and a floating number */
-    const burst = (cx, cy, at, big) => {
-      const age = ph - at;
-      if (age < 0 || age > 18) return;
-      c.save();
-      c.globalAlpha = 1 - age / 18;
-      const rays = big ? 12 : 8, dist = age * (big ? 3.4 : 2.6) + 4;
-      const cols = ['#ffff80', '#ffffff', '#ffb040'];
-      const s = age < 8 ? 6 : 4;
-      for (let i = 0; i < rays; i++) {
-        const a = (i / rays) * Math.PI * 2 + (big ? 0.2 : 0);
-        c.fillStyle = cols[i % 3];
-        c.fillRect(Math.round(cx + Math.cos(a) * dist - s / 2), Math.round(cy + Math.sin(a) * dist - s / 2), s, s);
-      }
-      if (age < 6) {
-        c.fillStyle = '#ffffff';
-        const r = big ? 14 : 9;
-        c.fillRect(cx - 2, cy - r, 4, r * 2); c.fillRect(cx - r, cy - 2, r * 2, 4);
-      }
-      c.restore();
-    };
-    const floatText = (x, at, text, col) => {
-      const age = ph - at;
-      if (age < 2 || age > 45) return;
-      c.save();
-      c.globalAlpha = Math.min(1, (45 - age) / 20);
-      c.font = `10px ${FONT}`; c.textAlign = 'center';
-      c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,0.85)';
-      const y = Math.round(feetY - 100 - age * 0.28);
-      c.strokeText(text, Math.round(x), y);
-      c.fillStyle = col;
-      c.fillText(text, Math.round(x), y);
-      c.restore();
-    };
-    /* where each weapon tip is at the moment of impact (shoulder + arm + blade,
-       at the blow's lunge and strike angle) */
-    const lordTip = b => [mx - 58 + b.reach + 3 * P + 22 * P * Math.cos(b.strike), feetY - 19 * P + 22 * P * Math.sin(b.strike)];
-    const brigTip = b => [mx + 58 - b.reach - 4 * P - 23 * P * Math.cos(b.strike), feetY - 21 * P + 23 * P * Math.sin(b.strike)];
-    const [lx, ly] = lordTip(BLOW), [rx, ry] = brigTip(BLOW);
-    burst(lx, ly, LORD_ATK + HIT, false);
-    burst(rx, ry, BRIG_ATK + HIT, false);
-    const [cl, cy1] = lordTip(CLASH), [cr, cy2] = brigTip(CLASH);
-    burst((cl + cr) / 2, (cy1 + cy2) / 2, CLASH_ATK + HIT, true);
-    floatText(brigX, LORD_ATK + HIT, '-8', '#ffe060');
-    floatText(lordX, BRIG_ATK + HIT, '-6', '#ff6060');
-    floatText(mx, CLASH_ATK + HIT, 'CLASH!', '#ffd700');
-
+    const bob=Math.round(Math.sin(this.t*.08)*3);
+    this._catSprite(c,mx-90,my-40+bob,5,{key:'LORD',hue:'#467bc4',isPlayer:true});
+    this._catSprite(c,mx+10,my-40-bob,5,{key:'BRIGAND',hue:'#bd5967',isPlayer:false});
     c.restore();
   }
 
-  /* ═══════════ MAP TILES ═══════════ */
-  _map(map) {
-    const c = this.cx;
-    for (let r = 0; r < ROWS; r++)
-      for (let cl = 0; cl < COLS; cl++)
-        this._tile(cl, r, map.at(cl, r));
+  /* Flat battle board */
+  _map(map){
+    const c=this.cx;
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+      c.fillStyle=(x+y)%2?'#9aa992':'#efe4cb';c.fillRect(x*TILE,y*TILE,TILE,TILE);
+      c.strokeStyle='rgba(55,62,53,.16)';c.lineWidth=1;c.strokeRect(x*TILE+.5,y*TILE+.5,TILE-1,TILE-1);
+    }
   }
 
   _tile(col, row, t) {
@@ -836,7 +630,7 @@ export class Renderer {
   _highlights(g) {
     const c = this.cx;
     if (g.moveRange) for (const p of g.moveRange) { c.fillStyle = C.MOVE_HL; c.fillRect(p.x*TILE, p.y*TILE, TILE, TILE); }
-    if (g.atkRange)  for (const p of g.atkRange)  { c.fillStyle = C.ATK_HL;  c.fillRect(p.x*TILE, p.y*TILE, TILE, TILE); }
+    if (g.atkRange)  for (const p of g.atkRange)  { c.fillStyle = g._skillMode ? 'rgba(147,65,220,.48)' : C.ATK_HL;  c.fillRect(p.x*TILE, p.y*TILE, TILE, TILE); }
   }
 
   /* ═══════════ DROPPED ITEMS ═══════════ */
@@ -988,27 +782,7 @@ export class Renderer {
       c.translate(-mx, -my);
     }
 
-    /* body */
-    c.fillStyle = dim ? this._dim(u.hue) : u.hue;
-    c.fillRect(x+8, y+14, 24, 16);
-
-    /* head */
-    c.fillStyle = dim ? '#9a8a6a' : '#f0c890';
-    c.fillRect(x+12, y+4, 16, 14);
-
-    /* eyes */
-    c.fillStyle = '#202020';
-    c.fillRect(x+14, y+10, 3, 3); c.fillRect(x+23, y+10, 3, 3);
-
-    /* helmet */
-    c.fillStyle = this._helm(u.key);
-    c.fillRect(x+10, y+2, 20, 6);
-
-    /* team border */
-    c.strokeStyle = u.isPlayer ? '#80a0ff' : '#ff8080';
-    c.lineWidth = 2;
-    c.strokeRect(x+6, y+2, 28, 30);
-
+    this._catSprite(c,x0+T/2-24,y0+3,3,u,dim);
     /* selection ring */
     if (g.sel === u) {
       const p = Math.sin(this.t * 0.15) * 2;
@@ -1073,7 +847,7 @@ export class Renderer {
        this file sets it, so everything drawn later (sidebar, etc.)
        assumes the 'alphabetic' default. */
     const selected = g.sel === u;
-    const lblSize = Math.round(T * (selected ? 0.5 : 0.3));
+    const lblSize = Math.round(T * 0.17);
     const lx = x0 + T / 2, ly = y0 + T - 10; // centered, bottom-anchored just above the HP bar
     c.font = `bold ${lblSize}px monospace`; c.textAlign = 'center'; c.textBaseline = 'bottom';
     c.lineWidth = Math.max(2, Math.round(T * (selected ? 0.08 : 0.05)));
@@ -1083,6 +857,23 @@ export class Renderer {
     c.fillText(u.lbl, lx, ly);
     c.textBaseline = 'alphabetic';
     c.restore();
+  }
+
+  _catSprite(c,x,y,p,u,dim=false){
+    const fur=({LORD:'#f4b45c',FIGHTER:'#c78451',MAGE:'#62617e',ARCHER:'#f7eee0',HEALER:'#faf7ee',KNIGHT:'#aebacb',CAVALIER:'#de9e72',THIEF:'#7d8595',SOLDIER:'#a5a7b0',BRIGAND:'#b88868',DARK_MAGE:'#4f4b65',E_ARCHER:'#dfbf93',WARLORD:'#444052'})[u.key]||'#f0bd82';
+    const ink='#392c38',armor=u.hue||'#8593bd';
+    const r=(a,b,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x+a*p),Math.round(y+b*p),w*p,h*p);};
+    c.save();if(dim)c.globalAlpha=.55;
+    r(3,13,10,2,'rgba(48,42,38,.25)');r(11,9,3,3,ink);r(13,7,2,4,ink);r(13,8,1,2,fur);r(11,10,2,1,fur);
+    r(4,8,8,6,ink);r(5,9,6,4,armor);r(6,12,4,1,'#f8dd8b');r(4,13,3,1,ink);r(9,13,3,1,ink);r(5,12,1,1,fur);r(10,12,1,1,fur);
+    r(2,2,3,5,ink);r(11,2,3,5,ink);r(3,3,1,3,fur);r(12,3,1,3,fur);r(3,4,1,1,'#ef9eac');r(12,4,1,1,'#ef9eac');
+    r(4,3,8,1,ink);r(2,5,12,4,ink);r(3,4,10,5,fur);r(4,9,8,1,ink);r(4,8,8,1,fur);
+    r(5,6,2,2,ink);r(9,6,2,2,ink);r(5,6,1,1,'#fff8df');r(9,6,1,1,'#fff8df');r(7,8,2,1,'#f48d9d');r(3,8,2,1,'#eca5a0');r(11,8,2,1,'#eca5a0');
+    if(/MAGE|HEALER/.test(u.key)){r(5,0,6,2,armor);r(4,2,8,1,armor);r(1,9,1,4,'#805e44');r(0,8,3,2,'#f4d77d');}
+    else if(/ARCHER/.test(u.key)){r(4,2,8,2,armor);r(1,9,1,4,'#8c5736');r(0,10,1,2,'#dbb77b');}
+    else if(/KNIGHT|LORD|SOLDIER/.test(u.key)){r(5,2,6,2,armor);r(7,1,2,1,'#ffe7a3');r(0,10,3,3,armor);r(1,10,1,3,'#f5d6a3');}
+    else{r(5,2,6,1,armor);r(0,8,1,4,'#d5d8dd');r(0,11,3,1,'#9c6847');}
+    r(5,14,6,1,u.isPlayer?'#4076d7':'#c64c55');c.restore();
   }
 
   /* scale / horizontal offset for a unit mid-strike, or null */
@@ -1194,7 +985,7 @@ export class Renderer {
 
     /* terrain — suppressed while a combat/heal/steal forecast is active so the
        forecast always fits between the unit panel and the log without clipping */
-    if (g.cur && !g.preview) y = this._terrainPanel(g, px, y, lw - 20);
+    // All board squares have identical terrain.
 
     /* combat / heal / steal preview */
     if (g.preview) {
@@ -1360,56 +1151,18 @@ export class Renderer {
     }
   }
 
-  _menu(g) {
-    const c = this.cx;
-    /* the action menu already inherits the ambient sidebar scale below
-       (2-2.6x in portrait) same as the other buttons — that was confirmed
-       a good size, so it isn't boosted any further here */
-    const itemH = 40, pad = 12;
-    const headerFont = 8, itemFont = 10;
-    const { x: sx, y: sy, w: sw, scale } = this._sideRect;
-    const lw = sw / scale;
-    const mw = lw - 20, mh = g.menuOpts.length * itemH + pad * 2;
-    const mx = 10;
-    /* same "right under the header" spot the END TURN button sits in when
-       it's showing instead (tracked by _sidebar, local coords) — the
-       action menu is only ever open while that button is hidden */
-    const my = this._sidebarTopY || 34;
-
-    /* drawn in the same local, unscaled space as _sidebar() — see there */
-    c.save();
-    c.translate(sx, sy);
-    c.scale(scale, scale);
-
-    /* background */
-    c.fillStyle = '#0a0a20'; c.fillRect(mx - 2, my, mw + 4, mh);
-    c.strokeStyle = '#6060d0'; c.lineWidth = 2; c.strokeRect(mx - 2, my, mw + 4, mh);
-
-    /* header */
-    c.fillStyle = '#8080cc'; c.font = `${headerFont}px ${FONT}`; c.textAlign = 'center';
-    c.fillText('ACTION', lw / 2, my + 12);
-
-    g.menuOpts.forEach((opt, i) => {
-      const oy = my + pad + 8 + i * itemH;
-      /* highlight */
-      c.fillStyle = opt.on ? '#202060' : '#101020';
-      c.fillRect(mx + 2, oy - 6, mw - 4, itemH - 6);
-      if (opt.on) {
-        c.strokeStyle = '#4040a0'; c.lineWidth = 1;
-        c.strokeRect(mx + 2, oy - 6, mw - 4, itemH - 6);
-      }
-      c.fillStyle = opt.on ? '#ffffff' : '#404050';
-      c.font = `${itemFont}px ${FONT}`; c.textAlign = 'center';
-      c.fillText(opt.label, lw / 2, oy + 14);
+  _menu(g){
+    const c=this.cx,cols=3,w=COLS*TILE-24,cellW=w/cols,cellH=56,header=25,h=header+Math.ceil(g.menuOpts.length/cols)*cellH,x=12,y=ROWS*TILE-h-12;
+    c.save();c.fillStyle='#222839';c.fillRect(x,y,w,h);c.strokeStyle='#f2d6a0';c.lineWidth=2;c.strokeRect(x,y,w,h);
+    c.font='bold 15px monospace';c.textAlign='center';c.fillStyle='#ffdfa8';c.fillText(g.sel.name,x+w/2,y+18);
+    const ko={move:'이동',attack:'공격',skill:'특수기술',heal:'회복',steal:'훔치기',item:'아이템',wait:'대기',back:'닫기',item_back:'뒤로'};
+    g.menuOpts.forEach((opt,i)=>{
+      const bx=x+(i%cols)*cellW,by=y+header+Math.floor(i/cols)*cellH;
+      c.fillStyle=opt.on?({move:'#345f9e',attack:'#a74d55',skill:'#7653a4',heal:'#41836d'}[opt.action]||'#445065'):'#303643';
+      c.fillRect(bx+4,by+4,cellW-8,cellH-8);c.fillStyle=opt.on?'#fff5e4':'#89909c';c.font='bold 19px system-ui, sans-serif';
+      c.fillText(ko[opt.action]||opt.label,bx+cellW/2,by+34,cellW-12);
     });
-
-    c.restore();
-
-    /* store bounds for click detection — converted to absolute canvas pixels */
-    g._menuBounds = { x: sx + (mx-2)*scale, y: sy + my*scale, w: (mw+4)*scale, h: mh*scale };
-    /* local (unscaled) row geometry — game.js needs this to figure out
-       which option a click landed on, since it only sees absolute pixels */
-    this._menuGeom = { rowOffset: pad + 8, itemH };
+    c.restore();g._menuBounds={x,y,w,h};this._menuGeom={cols,cellW,cellH,header};
   }
 
   /* ═══════════ PLAY LOG ═══════════ */
@@ -1651,7 +1404,7 @@ export class Renderer {
   }
 
   /* ═══════════ ATTACK SELECT PROMPT ═══════════ */
-  _atkPrompt() {
+  _atkPrompt(g) {
     const c = this.cx;
     const mapW = COLS * TILE;
     const mapH = ROWS * TILE;
@@ -1664,7 +1417,7 @@ export class Renderer {
     c.fillStyle = `rgba(255,200,200,${pulse})`;
     c.font = `8px ${FONT}`;
     c.textAlign = 'center';
-    c.fillText('\u2694 Click a target to attack  \u2022  Click empty tile to cancel', mapW / 2, mapH - 12);
+    c.fillText(g._skillMode ? 'SKILL: Power Pounce / +4 damage' : 'Select target / tap empty tile to cancel', mapW / 2, mapH - 12);
   }
 
   /* ═══════════ ATTACK CONFIRMATION OVERLAY ═══════════ */

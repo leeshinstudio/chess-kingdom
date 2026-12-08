@@ -6,7 +6,7 @@
    all derived from COLS*TILE, so the canvas/zoom math elsewhere adapts
    automatically. */
 export const TILE = 60;
-export const COLS = 14;
+export const COLS = 10;
 export const ROWS = 10;
 export const SIDEBAR_W = 224;
 export const CANVAS_W = COLS * TILE + SIDEBAR_W;

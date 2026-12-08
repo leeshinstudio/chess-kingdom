@@ -65,30 +65,9 @@ export class GameMap {
        Room B → terrain & weapon triangle (forests, varied enemies)
        Room C → forts & ranged threats (risk/reward positioning)     */
   _generateTutorial() {
-    const MAP = [
-      'WWWWWWWWWWWWWW',
-      'W.....W...FF.W',
-      'W.....R......W',
-      'W.....W......W',
-      'WWWWWWWWWWRWWW',
-      'WWWWWWWWWWRWWW',
-      'WWWWWWWWWWRWWW',
-      'WWWWWWWW.....W',
-      'WWWWWWWW...T.W',
-      'WWWWWWWWWWWWWW',
-    ];
-    /* the 'W' cells stay grass — the surrounding stone walls hid the units in the 3D view */
-    const CH = { W: T_PLAIN, '.': T_PLAIN, R: T_ROAD, F: T_FOREST, T: T_FORT };
-    this.tiles = MAP.map(row => [...row].map(ch => CH[ch] || T_PLAIN));
-    this.playerSpawns = [
-      { x: 2, y: 1 }, { x: 3, y: 1 }, { x: 4, y: 1 },
-      { x: 2, y: 2 }, { x: 3, y: 2 }, { x: 4, y: 2 },
-    ];
-    this.enemySpawns = [
-      { x: 12, y: 1, cls: 'BRIGAND' },
-      { x: 8,  y: 2, cls: 'SOLDIER' },
-      { x: 9,  y: 7, cls: 'E_ARCHER' },
-    ];
+    this.tiles=Array.from({length:ROWS},()=>Array(COLS).fill(T_PLAIN));
+    this.playerSpawns=[{x:1,y:3},{x:1,y:4},{x:1,y:5},{x:1,y:6},{x:0,y:4},{x:0,y:5}];
+    this.enemySpawns=[{x:6,y:3,cls:'BRIGAND'},{x:8,y:5,cls:'SOLDIER'},{x:9,y:7,cls:'E_ARCHER'}];
   }
 
   /* ═══════════ PROCEDURAL ═══════════ */
@@ -113,24 +92,9 @@ export class GameMap {
   }
 
   _build(withFeatures) {
-    this.tiles = Array.from({ length: ROWS }, () => Array(COLS).fill(T_PLAIN));
-    this.playerSpawns = [];
-    this.enemySpawns = [];
-    const P = THEMES[this._floorTheme] || THEMES.mixed;
-
-    let barrier = null;
-    if (withFeatures) {
-      if (P.ridge)                          barrier = this._placeRidge();
-      else if (Math.random() < P.river)     barrier = this._placeRiver();
-      for (let i = between(...P.mountain); i > 0; i--) this._blob(T_MOUNTAIN, between(2, 4), START_W);
-      for (let i = between(...P.lake); i > 0; i--)     this._blob(T_WATER,    between(2, 4), START_W);
-      for (let i = between(...P.swamp); i > 0; i--)    this._blob(T_SWAMP,    between(3, 4), START_W);
-      for (let i = between(...P.hill); i > 0; i--)     this._blob(T_HILL,     between(2, 3), 0);
-      for (let i = between(...P.forest); i > 0; i--)   this._blob(T_FOREST,   between(2, 4), 0);
-      for (let i = between(...P.wall); i > 0; i--)     this._wallSegment();
-    }
-    this._placeForts(P.forts, barrier);
-    this._placeSpawns(barrier);
+    this.tiles=Array.from({length:ROWS},()=>Array(COLS).fill(T_PLAIN));
+    this.playerSpawns=[]; this.enemySpawns=[];
+    this._placeSpawns(null);
   }
 
   /* Meandering top-to-bottom band in columns 4–8, set to `type`. Returns the

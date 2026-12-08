@@ -106,7 +106,7 @@ export class Unit {
     this.hp    = this.maxHp;
   }
 
-  get done() { return this.moved && this.acted; }
+  get done() { return this.isPlayer ? this.acted : this.moved && this.acted; }
   reset()    { this.moved = false; this.acted = false; }
 
   atk()        { return this.weapon.magic ? this.mag : this.str; }
