@@ -87,14 +87,61 @@ function step(dt){
 }
 function finish(label){playing=false;paused=false;$('title').textContent=label;$('sub').textContent=Math.floor(time)+'초 · 아군 '+count(0)+'명 / 적군 '+count(1)+'명 생존';$('menu').hidden=false;$('start').textContent='다시 출전';$('note').textContent='';ui()}
 const count=s=>teams[s].filter(a=>!a.h&&a.hp).length;
+let closeUp=false;
+const sites=[['장안',12,45,5,2],['낙양',31,31,1,1],['허창',50,48,3,3],['업',68,17,6,1],['하비',78,50,4,0],['건업',68,81,2,2],['양양',44,80,8,0],['완',25,69,9,3]];
+function chooseSite(i){
+ const [city,,,id,k]=sites[i];
+ picks[2].selectedIndex=id;picks[3].selectedIndex=k;
+ $('map').hidden=true;$('title').textContent=city+' 전투';
+ $('sub').textContent='서기 190년 · 자유 대전';$('start').textContent='출전';
+ prepare()
+}
+$('back').onclick=()=>$('map').hidden=false;
+$('zoom').onclick=()=>{closeUp=!closeUp;$('zoom').textContent=closeUp?'전체':'근접'};
+if(document.createElement){
+ $('hills').innerHTML=Array.from({length:58},(_,i)=>'<use href="#hill" x="'+(i*79%590)+'" y="'+(i*i*29%351)+'"/>').join('');
+ sites.forEach(([city,x,y,id],i)=>{
+  const b=document.createElement('button');
+  b.style.left=x+'%';b.style.top=y+'%';
+  b.innerHTML='<strong style="background:'+['#714075','#be372b','#284989','#285d60'][i%4]+'">'+names[id][0]+'</strong><i></i><b>'+city+'</b>';
+  b.onclick=()=>chooseSite(i);$('map').append(b)
+ })
+}
+function portrait(h){
+ const g=$('face'+h.s).getContext('2d');if(!g)return;
+ const r=(x,y,w,l,t)=>{g.fillStyle=t;g.fillRect(x,y,w,l)};
+ const black='#180f1d',skin=h.id===0?'#cb6944':'#e49664',gold='#ffc667',cloth=['#227264','#ac2c32','#985629','#615494','#408c65','#883c52','#637599','#357684','#a67947','#455d85','#875632'][h.id];
+ r(0,0,48,48,'#10172c');r(0,36,48,12,cloth);
+ for(let j=0;j<12;j++)r(8-j,34+j,32+2*j,2,j%4===0?gold:cloth);
+ r(8,10,33,26,black);r(14,11,26,21,skin);r(14,18,6,14,'#9b4837');r(29,19,5,9,'#ffcb88');
+ for(let x of [19,33]){r(x,21,7,3,'#fff3ce');r(x+4,21,3,3,black);r(x-1,18,9,2,black)}
+ r(25,20,9,2,black);r(28,27,7,2,'#883d2b');
+ if(h.id!==10){r(19,30,22,4,black);r(21,34,15,h.id===0?14:8,black);r(23,33,3,9,'#412637');r(29,34,7,1,skin)}
+ for(let j=0;j<13;j++)r(16-j,j+2,18+2*j,2,j===4?gold:cloth);
+ r(4,14,42,3,gold);r(28,6,7,11,'#ed9939');r(30,8,3,6,'#fff1a1');r(6,17,6,17,cloth)
+}
+function horse(a,bob,ink){
+ const coat=a.id===6?'#ddd1ad':a.h?'#8d3926':'#664037';
+ for(const k of [-8,5])for(const side of [-1,1]){
+  const foot=k+side*3+Math.round(side*bob*1.7);
+  line(k,-9,foot,-2,side===1?coat:ink,2);rect(foot-1,-2,3,2,ink)
+ }
+ for(let j=0;j<8;j++)rect(-10-j,-13+j+Math.sin(time*7+j*.4),3,4,ink);
+ rect(-11,-15,22,9,ink);rect(-10,-14,20,7,coat);rect(-9,-14,6,2,'#cd8050');
+ for(let j=0;j<10;j++){rect(3+j*.55,-12-j,7,4,ink);rect(5+j*.55,-12-j,5,4,coat)}
+ rect(10,-24,2,4,ink);rect(10,-21,7,6,coat);rect(14,-18,5,5,coat);rect(16,-15,4,2,ink);
+ rect(13,-20,2,1,'white');rect(15,-18,1,5,'#e8b34d');line(16,-14,2,-12,ink);
+ rect(-6,-15,10,7,colors[a.s]);rect(-6,-9,10,1,'#ffcd65');c.translate(0,-11)
+}
+
 function ui(){
- heroes.forEach((h,s)=>{let hp=$('hp'+s);hp.max=h.max;hp.value=h.hp;$(s?'enemy':'player').textContent=names[h.id]+' · '+types[h.k]+' '+count(s)+'명 · '+Math.ceil(h.hp)+' HP'});
+ heroes.forEach((h,s)=>{portrait(h);$("mp"+s).value=h.mp;let hp=$('hp'+s);hp.max=h.max;hp.value=h.hp;$(s?'enemy':'player').textContent=names[h.id]+' · '+types[h.k]+' '+count(s)+'명 · '+Math.ceil(h.hp)+' HP'});
  buttons.forEach((b,i)=>{b.disabled=!playing||paused&&i!==6||i===5&&heroes[0].mp<50;b.classList.toggle('on',i===heroes[0].mode||i===4&&heroes[0].go)});
  buttons[4].textContent=heroes[0].go?'무장 후퇴':'무장 출격';buttons[5].textContent=arts[heroes[0].id]+' '+Math.floor(heroes[0].mp)+'/100';
  $('pause').disabled=!playing;$('pause').textContent=paused?'계속':'정지'
 }
 buttons.forEach((b,i)=>b.onclick=()=>{let h=heroes[0];if(i<4){command(0,i);say(['전군 돌격','전군 대기','전군 후퇴','포위 개시'][i])}else if(i===4)h.go=!h.go;else if(i===5){skill(0);if(!heroes[1].hp)finish('승리')}else finish('퇴각');ui()});
-$('start').onclick=()=>{prepare();playing=true;paused=false;$('menu').hidden=true;say('적군 접근 중 · 명령을 내리세요');ui()};
+$('start').onclick=()=>{$('map').hidden=true;prepare();playing=true;paused=false;$('menu').hidden=true;say('적군 접근 중 · 명령을 내리세요');ui()};
 $('pause').onclick=()=>{paused=!paused;ui()};$('speed').onclick=()=>{speed=speed===1?2:1;$('speed').textContent=speed+'×'};
 document.onvisibilitychange=()=>{if(document.hidden&&playing){paused=true;ui()}};
 const canvas=$('scene'),c=canvas.getContext('2d');
@@ -102,12 +149,16 @@ let W,H;
 function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
 function line(x,y,X,Y,color,w=1){c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()}
 function draw(){
+ if(!$("map").hidden)return;
  const ratio=canvas.clientWidth/Math.max(1,canvas.clientHeight);
  W=800;H=Math.max(245,Math.min(720,Math.round(W/ratio)));
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
- const floor=H*.37, scale=playing?Math.min(1.45,Math.max(1,735/(Math.abs(heroes[1].x-heroes[0].x)+75))):1;
- const aim=Math.max(0,Math.min(800-800/scale,(heroes[0].x+heroes[1].x)/2-400/scale));
- cam+=(aim-cam)*.13;if(scale===1)cam=0;
+ const floor=H*.25,gap=Math.abs(heroes[1].x-heroes[0].x);
+ const scale=playing?(closeUp?3.6:Math.min(3,Math.max(1,735/(gap+75)))):1;
+ const front=teams.map((t,s)=>t.reduce((x,a)=>!a.hp?x:s?Math.min(x,a.x):Math.max(x,a.x),s?800:0));
+ const focus=closeUp&&gap>165&&front[1]-front[0]<160?(front[0]+front[1])/2:(closeUp&&gap>165?heroes[0].x+55:(heroes[1].x+heroes[0].x)/2);
+ const aim=Math.max(0,Math.min(800-800/scale,focus-400/scale));
+ cam=Math.min(800-800/scale,cam+(aim-cam)*.19);if(scale===1)cam=0;
  let sky=c.createLinearGradient(0,0,0,floor);sky.addColorStop(0,'#723956');sky.addColorStop(.64,'#ef8052');sky.addColorStop(1,'#ffcf75');rect(0,0,W,floor,sky);
  c.fillStyle='#ffe49b';c.beginPath();c.arc(542-cam*.15,floor*.56,Math.min(46,floor*.36),0,7);c.fill();
  for(let i=1;i<46;i++)rect((i*173+time*2)%890-85,floor*(.1+i%13*.04),12+i%7*12,2,'#ffcc8740');
@@ -128,19 +179,28 @@ function draw(){
  }
  let land=c.createLinearGradient(0,floor,0,H);land.addColorStop(0,'#d38f58');land.addColorStop(1,'#795043');rect(0,floor,W,H,land);
  for(let i=1;i<530;i++)rect((i*357.7+850-cam)%810-10,floor+(i*i*11.37)%(H-floor),i%10+2,2,i%2?'#ffcd773d':'#512d3938');
- const Y=y=>floor+19+y*(H-floor-39)/158;
+ const Y=y=>floor+28+y*(H-floor-44)/158;
  for(let s=0;s<2;s++)for(let j=0;j<4;j++){
  let x=(s?760:40)+j*(s?-34:34)-cam*.4,y=floor+8;
  rect(x,y-51,2,52,'#331f26');rect(x+2,y-49,17,30,colors[s]);rect(x+2,y-47,17,2,'#ffca72');rect(x+9,y-39,3,14,'#ffde8f');rect(x+5,y-35,11,3,'#ffde8f')
  }
- for(let a of actors.filter(a=>a.hp).sort((a,b)=>a.h-b.h||a.y-b.y)){
- let x=(a.x-cam)*scale,y=Y(a.y),s=a.s,m=a.h||a.k===1,p=a.hit>0?'#fff':colors[s],ink='#222334',bob=a.walk?Math.sin(time*18+a.i)*1.6:0;
- c.save();c.translate(Math.round(x),Math.round(y));let z=(a.h?1.68:1)*(H>500?1.28:1);c.scale(z*a.d,z);
+ // Keep silhouettes readable in the close camera. Simulation always uses every soldier.
+ const visible=[];
+ for(const a of actors){
+  if(!a.hp)continue;
+  if(closeUp&&playing&&!a.h&&actors.some(b=>b.h&&b.hp&&Math.abs(b.x-a.x)<18&&Math.abs(b.y-a.y)<34))continue;
+  if(closeUp&&playing&&!a.h&&visible.some(b=>b.s===a.s&&Math.abs(a.x-b.x)<15&&Math.abs(a.y-b.y)<31))continue;
+  visible.push(a)
+ }
+ for(let a of visible.sort((a,b)=>a.h-b.h||a.y-b.y)){
+ let x=(a.x-cam)*scale,y=Y(a.y)+(a.h&&scale>2?20:0),s=a.s,m=a.h||a.k===1,p=a.hit>0?'#fff':colors[s],ink='#222334',bob=a.walk?Math.sin(time*18+a.i)*1.6:0;
+ c.save();c.translate(Math.round(x),Math.round(y));let z=(a.h?Math.min(4.05,2.25+1.05*(scale-1)):Math.min(2.25,1+.5*(scale-1)))*(H>500?1.28:1);c.scale(z*a.d,z);
  rect(-6,0,13,2,'#341c3255');
- if(m){for(let k of [-6,4])rect(k+bob,-6,2,7,ink);rect(-9,-9,17,6,ink);rect(-8,-9,15,4,a.h?'#73301c':'#945037');rect(5,-14,5,9,ink);rect(7,-13,6,4,'#aa6140');rect(8,-13,1,1,'white');c.translate(0,-6)}
+ if(m)horse(a,bob,ink);
  else{rect(-3+bob,-4,2,5,ink);rect(1-bob,-4,2,5,ink)}
  c.translate(0,Math.round(bob*.6));rect(-4,-11,8,9,ink);rect(-4,-10,7,6,p);rect(-4,-6,7,1,'#ffc670');rect(-3,-16,7,6,ink);rect(0,-14,4,3,'#ffba78');rect(-4,-16,8,2,'#475267');rect(-2,-18,3,3,p);
  rect(2,-14,1,1,ink);rect(-3,-10,2,2,light[s]);rect(-3,-5,6,1,ink);
+ if(a.h){rect(-2,-6,4,8,ink);rect(-1,1,5,2,"#56332a")}
  if(a.walk&&a.i%3===0)rect(-9-Math.abs(bob)*2,m?5:0,4,2,'#ffd89880');
  if(a.hit>0){rect(-6,-17,12,1,'#fff4a8');rect(0,-21,1,9,'white')}
  if(a.h){rect(-9,-20,10,3,light[s]);rect(-7,-18,4,3,p);rect(-4,-16,9,1,'#ffdb76');rect(-5,-10,3,7,'#ffcb62');
@@ -160,7 +220,7 @@ function draw(){
  if(a.h&&a.id===1)rect(tx-4,ty-1,9,2,'#ffce6a');
  rect(tx-1,ty-2,a.h?6:4,a.h?4:2,'#fff5c5')}
  c.restore();
- if(a.h){c.font='bold 14px sans-serif';c.textAlign='center';let xx=Math.max(23,Math.min(777,x)),yy=Math.max(19,y-31*z);rect(xx-21,yy-14,42,19,'#141420');c.fillStyle=light[s];c.fillText(names[a.id],xx,yy);rect(xx-21,yy+4,42*a.hp/a.max,2,light[s])}
+ if(a.h&&x>=0&&x<=800){c.font='bold 14px sans-serif';c.textAlign='center';let xx=Math.max(23,Math.min(777,x)),yy=Math.max(19,y-35*z);rect(xx-21,yy-14,42,19,'#141420');c.fillStyle=light[s];c.fillText(names[a.id],xx,yy);rect(xx-21,yy+4,42*a.hp/a.max,2,light[s])}
  }
  for(let f of fx){let x=(f.x-cam)*scale,y=Y(f.y),t=f.t/f.dur;
  if(f.blast&&(f.id%3!==0||f.id===0)){

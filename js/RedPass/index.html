@@ -15,9 +15,38 @@ h1{color:#ffe2a0;text-shadow:2px 3px #85392a;letter-spacing:.3em}
 .on{background:#17625f;box-shadow:inset 0 -3px #63e6c5}
 @media(max-width:580px){footer button:nth-child(6){grid-column:span 2}.row{display:grid;grid-template-columns:auto 1fr 1fr}article{width:94%}}
 @media(max-height:350px){footer,header{gap:4px;padding:2px}article{padding:2px 10px}h1{font-size:19px}small{font-size:11px}}
+
+#field{order:-1}header{background:linear-gradient(#202f58,#080f29);border-top:3px double #cdab65;padding:2px 6px}
+header canvas{width:60px;height:60px;border:1px solid #daac69}
+header canvas:last-child{transform:scaleX(-1)}
+header button{background:#101934;border-color:#a68758}
+progress{height:12px}progress[id^=mp]{accent-color:#ffc34b;height:8px}
+#map{position:absolute;inset:0;background:#253652;z-index:2;overflow:hidden}
+#map svg{width:100%;height:100%;position:absolute}
+#map button{position:absolute;transform:translate(-50%,-50%);background:none; border:0;padding:0;min-width:60px}
+#map b{display:block;background:#282332;color:#ffdf9a;border:1px solid #ffc567;padding:2px;font-size:13px}
+#map strong{display:block;color:white;font: bold 15px serif;width:23px;margin:auto;background:#bb3029;border-left:2px solid #371e1e}
+#map i{display:block;margin:auto;width:39px;height:19px;background:linear-gradient(#222033 30%,#edb44f 31% 60%,#643623 61%);clip-path:polygon(50% 0,100% 40%,85% 45%,85% 80%,50% 100%,15% 80%,15% 45%,0 40%)}
+#map aside{position:absolute;top:2%;left:2%;padding:7px 13px;background:#18182be8;border:3px double #e4b972;color:#ffdc99}
+#back{position:absolute;left:6px;top:6px;z-index:1}
+main:has(#map:not([hidden])) header,main:has(#map:not([hidden])) footer,main:has(#menu:not([hidden])) header,main:has(#menu:not([hidden])) footer{display:none}
+#note{bottom:auto;top:2%}
+@media(max-height:360px),(max-width:700px){header canvas{width:44px;height:44px}header{gap:3px;font-size:11px}#player,#enemy{white-space:normal}}
+@media(max-width:500px){header canvas{display:none}header button{min-width:38px;padding:2px}#map b{font-size:11px}}
 </style>
-<main><header><section><div id="player"></div><progress id="hp0"></progress></section><button id="speed">1×</button><button id="pause">정지</button><section><div id="enemy"></div><progress id="hp1"></progress></section></header>
-<div id="field"><canvas id="scene"></canvas><div id="note"></div><div id="menu"><article><small id="sub">190년 · 동탁 토벌</small><h1 id="title">낙조전</h1>
+<main><header><canvas width="48" height="48" id="face0"></canvas><section><div id="player"></div><progress id="hp0"></progress><progress max="100" id="mp0"></progress></section><button id="speed">1×</button><button id="zoom">근접</button><button id="pause">정지</button><section><div id="enemy"></div><progress id="hp1"></progress><progress max="100" id="mp1"></progress></section><canvas width="48" height="48" id="face1"></canvas></header>
+<div id="field"><div id="map">
+<svg viewBox="0 0 800 380" preserveAspectRatio="none">
+<defs><linearGradient id="land" x2=".8" y2="1"><stop stop-color="#c58b55"/><stop offset=".45" stop-color="#e6cb83"/><stop offset="1" stop-color="#78a367"/></linearGradient>
+<filter id="paper"><feTurbulence baseFrequency=".045" numOctaves="5"/></filter>
+<path id="hill" d="M0 24L14 3 19 9 26 0 44 24 27 17 23 20 14 12Z" fill="#535c3c" opacity=".6"/></defs>
+<rect width="800" height="380" fill="url(#land)"/>
+<path fill="#38728b" stroke="#efd49d" stroke-width="5" d="M604 -5Q578 59 636 63T733 33L698 84 652 113 672 150 730 166 742 227 704 264 748 294 723 390H810V-5"/>
+<path fill="none" stroke="#477d87" stroke-width="9" d="M0 102Q160 76 208 137T391 129T546 101L647 73M0 325Q119 268 161 298T320 293T462 304T594 284L735 248M196 302L254 242 345 231 401 124"/>
+<rect width="800" height="380" filter="url(#paper)" opacity=".26"/>
+<g id="hills"></g>
+<path d="M96 171L248 118 400 182 544 65 624 190 544 307 352 304 200 262 96 171M248 118L200 262 400 182 624 190M400 182L352 304M400 182L544 307" fill="none" stroke="#ffdf9c" stroke-width="4" stroke-dasharray="8 3"/>
+</svg><aside>낙조전　·　190년　｜　성을 눌러 출전</aside></div><canvas id="scene"></canvas><div id="note"></div><div id="menu"><button id="back">전장 지도</button><article><small id="sub">190년 · 동탁 토벌</small><h1 id="title">낙조전</h1>
 <div class="row">아군<select aria-label="아군 장수"></select><select aria-label="아군 병종"></select>적군<select aria-label="적군 장수"></select><select aria-label="적군 병종"></select></div>
 <small>무장기 50 소모 · 상성　창병 → 기병 → 방패병 → 궁병 → 창병</small><br><button id="start" class="gold">출전 · 적장을 쓰러뜨리세요</button></article></div></div>
 <footer><button>돌격</button><button>대기</button><button>후퇴</button><button>포위</button><button>무장 출격</button><button class="gold">무장기</button><button>퇴각</button></footer></main>
